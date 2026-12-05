@@ -29,7 +29,7 @@ namespace ImprovedGunStores
     public class Main : Script
     {
         // Consts
-        private int numOfAttachmts = 3;
+        private int numOfAttachmts = 4;
 
         // PlayerShit
         public static IVPed PlayerPed { get; set; }
@@ -118,7 +118,7 @@ namespace ImprovedGunStores
         private static GunStore currGunStore;
 
         // SettingsFiles
-        private static SettingsFile wfAttachmentsConfig;
+        private static SettingsFile wfSaveDataConfig;
         private static SettingsFile attachmentsConfig;
 
         public Main()
@@ -1204,6 +1204,13 @@ namespace ImprovedGunStores
                     {
                         attachmentMenu = !attachmentMenu;
                         currAttachmt = 0;
+                        for (int i = 0; i < numOfAttachmts; i++)
+                        {
+                            if (wAttachments[weapID][currAttachmt].Available)
+                                break;
+
+                            currAttachmt++;
+                        }
                         bInspectMsg = false;
 
                         if (System.IO.File.Exists(string.Format("{0}\\IVSDKDotNet\\scripts\\WeapFuncs\\Attachments.ini", IVGame.GameStartupPath)))
@@ -1229,7 +1236,7 @@ namespace ImprovedGunStores
                 {
                     if (attachmentMenu)
                     {
-                        for (int i = currAttachmt; i < numOfAttachmts; i++)
+                        for (int i = 0; i < numOfAttachmts; i++)
                         {
                             currAttachmt++;
                             if (currAttachmt >= numOfAttachmts)
@@ -1258,15 +1265,9 @@ namespace ImprovedGunStores
                     {
                         for (int i = currAttachmt; numOfAttachmts > i; i--)
                         {
-                            /*if ((currAttachmt) > 0 && canBuyAttachment[currAttachmt - 1])
-                            {
-                                currAttachmt--;
-                                break;
-                            }
-                            else*/
                             currAttachmt--;
                             if (currAttachmt < 0)
-                                currAttachmt = numOfAttachmts;
+                                currAttachmt = numOfAttachmts - 1;
 
                             if (wAttachments[weapID][currAttachmt].Available)
                                 break;
@@ -1481,6 +1482,10 @@ namespace ImprovedGunStores
                     return "GrenadeLauncher";
                 case 1:
                     return "Scope";
+                case 2:
+                    return "ClipAmmo";
+                case 3:
+                    return "MaxAmmo";
                 default:
                     return "";
             }
@@ -1500,15 +1505,26 @@ namespace ImprovedGunStores
                         IVText.TheIVText.ReplaceTextOfTextLabel("GS1_ASST1_02", "~s~Use ~PAD_LEFT~ and ~PAD_RIGHT~ to browse attachments. ~n~~s~Press ~INPUT_PICKUP~ to cancel. ~n~~s~Press ~INPUT_FRONTEND_ACCEPT~ to buy. ~n~~g~Scope attachment $" + wAttachments[weapID][1].Price.ToString());
                     else
                         IVText.TheIVText.ReplaceTextOfTextLabel("GS1_ASST1_02", "~s~Use ~PAD_LEFT~ and ~PAD_RIGHT~ to browse attachments. ~n~~s~Press ~INPUT_PICKUP~ to cancel. ~n~~s~Already own ~n~~g~Scope attachment for this weapon.");
-
+                    break;
+                case 2:
+                    if (!wAttachments[weapID][2].Owned)
+                        IVText.TheIVText.ReplaceTextOfTextLabel("GS1_ASST1_02", "~s~Use ~PAD_LEFT~ and ~PAD_RIGHT~ to browse attachments. ~n~~s~Press ~INPUT_PICKUP~ to cancel. ~n~~s~Press ~INPUT_FRONTEND_ACCEPT~ to buy. ~n~~g~Clip ammo upgrade $" + wAttachments[weapID][2].Price.ToString());
+                    else
+                        IVText.TheIVText.ReplaceTextOfTextLabel("GS1_ASST1_02", "~s~Use ~PAD_LEFT~ and ~PAD_RIGHT~ to browse attachments. ~n~~s~Press ~INPUT_PICKUP~ to cancel. ~n~~s~Already own ~n~~g~Clip ammo upgrade for this weapon.");
+                    break;
+                case 3:
+                    if (!wAttachments[weapID][3].Owned)
+                        IVText.TheIVText.ReplaceTextOfTextLabel("GS1_ASST1_02", "~s~Use ~PAD_LEFT~ and ~PAD_RIGHT~ to browse attachments. ~n~~s~Press ~INPUT_PICKUP~ to cancel. ~n~~s~Press ~INPUT_FRONTEND_ACCEPT~ to buy. ~n~~g~Max ammo upgrade $" + wAttachments[weapID][3].Price.ToString());
+                    else
+                        IVText.TheIVText.ReplaceTextOfTextLabel("GS1_ASST1_02", "~s~Use ~PAD_LEFT~ and ~PAD_RIGHT~ to browse attachments. ~n~~s~Press ~INPUT_PICKUP~ to cancel. ~n~~s~Already own ~n~~g~Max ammo upgrade for this weapon.");
                     break;
             }
         }
         private void LoadAttachmentData(int w, int a)
         {
-            wfAttachmentsConfig.Load();
-            wAttachments[w][a].Owned = wfAttachmentsConfig.GetBoolean(IVGenericGameStorage.ValidSaveName, (w.ToString() + "Has" + GetAttachmentName(a) + "Attachment"), false);
-            wAttachments[w][a].Ammo = wfAttachmentsConfig.GetInteger(IVGenericGameStorage.ValidSaveName, w.ToString() + GetAttachmentName(a) + "Ammo", 0);
+            wfSaveDataConfig.Load();
+            wAttachments[w][a].Owned = wfSaveDataConfig.GetBoolean(IVGenericGameStorage.ValidSaveName, (w.ToString() + "Has" + GetAttachmentName(a) + "Upgrade"), false);
+            wAttachments[w][a].Ammo = wfSaveDataConfig.GetInteger(IVGenericGameStorage.ValidSaveName, w.ToString() + GetAttachmentName(a) + "Ammo", 0);
         }
         private void BuyAttachment()
         {
@@ -1523,13 +1539,22 @@ namespace ImprovedGunStores
                         PLAY_SOUND(soundID, weaponData[weapID].BuySound);
                         wAttachments[weapID][currAttachmt].Owned = true;
                         wAttachments[weapID][currAttachmt].Ammo = 1;
-                        WriteBooleanToINI(wfAttachmentsConfig, (weapID.ToString() + "Has" + GetAttachmentName(currAttachmt) + "Attachment"), true);
-                        WriteIntToINI(wfAttachmentsConfig, (weapID.ToString() + GetAttachmentName(currAttachmt) + "Ammo"), 1);
-                        wfAttachmentsConfig.Save();
-                        wfAttachmentsConfig.Load();
+                        WriteBooleanToINI(wfSaveDataConfig, (weapID.ToString() + "Has" + GetAttachmentName(currAttachmt) + "Upgrade"), true);
+                        
+                        if (currAttachmt == 0)
+                            WriteIntToINI(wfSaveDataConfig, (weapID.ToString() + GetAttachmentName(currAttachmt) + "Ammo"), 1);
+                        wfSaveDataConfig.Save();
+                        wfSaveDataConfig.Load();
 
                         ADD_SCORE(Main.PlayerIndex, -wAttachments[weapID][currAttachmt].Price);
                     }
+                }
+                else
+                {
+                    IVText.TheIVText.ReplaceTextOfTextLabel("GS1_MONKEY2_02", "~s~Use ~PAD_LEFT~ and ~PAD_RIGHT~ to browse attachments. ~n~~s~Press ~INPUT_PICKUP~ to cancel. ~n~~s~Press ~INPUT_FRONTEND_ACCEPT~ to buy. ~n~~r~You don't have enough cash for that upgrade.");
+                    PRINT_HELP("GS1_MONKEY2_02");
+                    GET_GAME_TIMER(out fTimer);
+                    bFailMsg = true;
                 }
             }
             else if (currAttachmt == 0 && pMoney >= wAttachments[weapID][currAttachmt].AmmoPrice && wAttachments[weapID][currAttachmt].Ammo < wAttachments[weapID][currAttachmt].MaxAmmo)
@@ -1540,9 +1565,9 @@ namespace ImprovedGunStores
 
                     PLAY_SOUND(soundID, weaponData[weapID].BuySound);
                     wAttachments[weapID][currAttachmt].Ammo++;
-                    WriteIntToINI(wfAttachmentsConfig, (weapID.ToString() + GetAttachmentName(currAttachmt) + "Ammo"), wAttachments[weapID][currAttachmt].Ammo);
-                    wfAttachmentsConfig.Save();
-                    wfAttachmentsConfig.Load();
+                    WriteIntToINI(wfSaveDataConfig, (weapID.ToString() + GetAttachmentName(currAttachmt) + "Ammo"), wAttachments[weapID][currAttachmt].Ammo);
+                    wfSaveDataConfig.Save();
+                    wfSaveDataConfig.Load();
 
                     ADD_SCORE(Main.PlayerIndex, -wAttachments[weapID][currAttachmt].AmmoPrice);
                 }
@@ -1550,6 +1575,13 @@ namespace ImprovedGunStores
             else if (currAttachmt == 0 && wAttachments[weapID][currAttachmt].Ammo >= wAttachments[weapID][currAttachmt].MaxAmmo)
             {
                 IVText.TheIVText.ReplaceTextOfTextLabel("GS1_MONKEY2_02", "~s~Press ~INPUT_FRONTEND_ACCEPT~ to buy ammo. ~n~~r~You can't carry more of that type of ammo.");
+                PRINT_HELP("GS1_MONKEY2_02");
+                GET_GAME_TIMER(out fTimer);
+                bFailMsg = true;
+            }
+            else if (currAttachmt == 0 && pMoney < wAttachments[weapID][currAttachmt].AmmoPrice)
+            {
+                IVText.TheIVText.ReplaceTextOfTextLabel("GS1_MONKEY2_02", "~s~Use ~PAD_LEFT~ and ~PAD_RIGHT~ to browse attachments. ~n~~s~Press ~INPUT_PICKUP~ to cancel. ~n~~s~Press ~INPUT_FRONTEND_ACCEPT~ to buy. ~n~~r~You don't have enough cash.");
                 PRINT_HELP("GS1_MONKEY2_02");
                 GET_GAME_TIMER(out fTimer);
                 bFailMsg = true;
@@ -1710,12 +1742,12 @@ namespace ImprovedGunStores
                     {
                         if (wAttachments[i][w].Available)
                         {
-                            wAttachments[i][w].Owned = attachmentsConfig.GetBoolean(IVGenericGameStorage.ValidSaveName, (i.ToString() + "Has" + GetAttachmentName(w) + "Attachment"), false);
+                            wAttachments[i][w].Owned = attachmentsConfig.GetBoolean(IVGenericGameStorage.ValidSaveName, (i.ToString() + "Has" + GetAttachmentName(w) + "Upgrade"), false);
                             wAttachments[i][w].Ammo = attachmentsConfig.GetInteger(IVGenericGameStorage.ValidSaveName, i.ToString() + GetAttachmentName(w) + "Ammo", 0);
 
-                            WriteBooleanToINI(wfAttachmentsConfig, (i.ToString() + "Has" + GetAttachmentName(w) + "Attachment"), wAttachments[i][w].Owned);
-                            WriteIntToINI(wfAttachmentsConfig, i.ToString() + GetAttachmentName(w) + "Ammo", wAttachments[i][w].Ammo);
-                            wfAttachmentsConfig.Save();
+                            WriteBooleanToINI(wfSaveDataConfig, (i.ToString() + "Has" + GetAttachmentName(w) + "Upgrade"), wAttachments[i][w].Owned);
+                            WriteIntToINI(wfSaveDataConfig, i.ToString() + GetAttachmentName(w) + "Ammo", wAttachments[i][w].Ammo);
+                            wfSaveDataConfig.Save();
                         }
                     }
                 }
@@ -1798,7 +1830,7 @@ namespace ImprovedGunStores
             weaponData = new WeaponHelper.Weapon[numOfWeaponIDs];
             weaponStat = new WeaponHelper.WeaponStat[numOfWeaponIDs];
             wAttachments = new WeaponHelper.Attachment[numOfWeaponIDs][];
-
+                
             SettingsFile statConfFile = new SettingsFile(string.Format("{0}\\IVSDKDotNet\\scripts\\ImprovedGunStores\\WeaponStats.ini", IVGame.GameStartupPath));
             statConfFile.Load();
             SettingsFile msgConfFile = new SettingsFile(string.Format("{0}\\IVSDKDotNet\\scripts\\ImprovedGunStores\\WeaponMessages.ini", IVGame.GameStartupPath));
@@ -1806,10 +1838,10 @@ namespace ImprovedGunStores
             attachmentsConfig = new SettingsFile(string.Format("{0}\\IVSDKDotNet\\scripts\\ImprovedGunStores\\Attachments.ini", IVGame.GameStartupPath));
             attachmentsConfig.Load();
             if (System.IO.File.Exists(string.Format("{0}\\IVSDKDotNet\\scripts\\WeapFuncs\\Attachments.ini", IVGame.GameStartupPath)))
-                wfAttachmentsConfig = new SettingsFile(string.Format("{0}\\IVSDKDotNet\\scripts\\WeapFuncs\\Attachments.ini", IVGame.GameStartupPath));
+                wfSaveDataConfig = new SettingsFile(string.Format("{0}\\IVSDKDotNet\\scripts\\WeapFuncs\\SaveData.ini", IVGame.GameStartupPath));
             else
-                wfAttachmentsConfig = attachmentsConfig;
-            wfAttachmentsConfig.Load();
+                wfSaveDataConfig = attachmentsConfig;
+            wfSaveDataConfig.Load();
 
             for (int i = 0; i < numOfWeaponIDs; i++)
             {
@@ -1821,7 +1853,7 @@ namespace ImprovedGunStores
                     for (int w = 0; w < numOfAttachmts; w++)
                     {
                         wAttachments[i][w] = new WeaponHelper.Attachment();
-                        wAttachments[i][w].Available = attachmentsConfig.GetBoolean(i.ToString(), "CanBuy" + GetAttachmentName(w) + "Attachment", false);
+                        wAttachments[i][w].Available = attachmentsConfig.GetBoolean(i.ToString(), "CanBuy" + GetAttachmentName(w) + "Upgrade", false);
 
                         if (wAttachments[i][w].Available)
                         {
@@ -1829,12 +1861,12 @@ namespace ImprovedGunStores
                             wAttachments[i][w].AmmoPrice = attachmentsConfig.GetInteger(i.ToString(), GetAttachmentName(w) + "AmmoPrice", 0);
                             wAttachments[i][w].MaxAmmo = attachmentsConfig.GetInteger(i.ToString(), "Max" + GetAttachmentName(w) + "Ammo", 0);
 
-                            wAttachments[i][w].Owned = attachmentsConfig.GetBoolean(IVGenericGameStorage.ValidSaveName, (i.ToString() + "Has" + GetAttachmentName(w) + "Attachment"), false);
+                            wAttachments[i][w].Owned = attachmentsConfig.GetBoolean(IVGenericGameStorage.ValidSaveName, (i.ToString() + "Has" + GetAttachmentName(w) + "Upgrade"), false);
                             wAttachments[i][w].Ammo = attachmentsConfig.GetInteger(IVGenericGameStorage.ValidSaveName, i.ToString() + GetAttachmentName(w) + "Ammo", 0);
 
-                            WriteBooleanToINI(wfAttachmentsConfig, (i.ToString() + "Has" + GetAttachmentName(w) + "Attachment"), wAttachments[i][w].Owned);
-                            WriteIntToINI(wfAttachmentsConfig, i.ToString() + GetAttachmentName(w) + "Ammo", wAttachments[i][w].Ammo);
-                            wfAttachmentsConfig.Save();
+                            WriteBooleanToINI(wfSaveDataConfig, (i.ToString() + "Has" + GetAttachmentName(w) + "Upgrade"), wAttachments[i][w].Owned);
+                            WriteIntToINI(wfSaveDataConfig, i.ToString() + GetAttachmentName(w) + "Ammo", wAttachments[i][w].Ammo);
+                            wfSaveDataConfig.Save();
                         }
                     }
                     LoadGeneralWeaponData(Settings, i);
@@ -1967,7 +1999,7 @@ namespace ImprovedGunStores
                             {
                                 if (wAttachments[i][w].Available)
                                 {
-                                    WriteBooleanToINI(attachmentsConfig, (i.ToString() + "Has" + GetAttachmentName(w) + "Attachment"), wAttachments[i][w].Owned);
+                                    WriteBooleanToINI(attachmentsConfig, (i.ToString() + "Has" + GetAttachmentName(w) + "Upgrade"), wAttachments[i][w].Owned);
                                     WriteIntToINI(attachmentsConfig, (i.ToString() + GetAttachmentName(w) + "Ammo"), wAttachments[i][w].Ammo);
                                 }
                             }
