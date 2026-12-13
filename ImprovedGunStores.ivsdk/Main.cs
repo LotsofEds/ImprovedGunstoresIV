@@ -623,7 +623,8 @@ namespace ImprovedGunStores
                             IVText.TheIVText.ReplaceTextOfTextLabel("GS1_ASST1_02", "~s~Press ~INPUT_PICKUP~ to stop inspecting. ~n~~s~Press ~INPUT_FRONTEND_ACCEPT~ to compare with current weapon in slot.");
                         for (int i = 0; i < numOfAttachmts; i++)
                         {
-                            if (wAttachments[weapID][i].Available && weapID == weapInSlot)
+                            WeaponHelper.Attachment currAttach = wAttachments[weapID][i];
+                            if (currAttach.Available && (GET_FLOAT_STAT(currAttach.Stat) >= currAttach.Prog || currAttach.Stat == -1) && weapID == weapInSlot)
                             {
                                 IVText.TheIVText.ReplaceTextOfTextLabel("GS1_ASST1_02", "~s~Press ~INPUT_PICKUP~ to stop inspecting. ~n~~s~Press ~INPUT_JUMP~ to browse attachments.");
                                 break;
@@ -1202,20 +1203,30 @@ namespace ImprovedGunStores
                         bComparing = !bComparing;
                     else if (isInspecting && weapInSlot == weapID)
                     {
-                        attachmentMenu = !attachmentMenu;
                         currAttachmt = 0;
+                        bool canBuy = true;
                         for (int i = 0; i < numOfAttachmts; i++)
                         {
-                            if (wAttachments[weapID][currAttachmt].Available)
+                            WeaponHelper.Attachment currAttach = wAttachments[weapID][currAttachmt];
+                            if (currAttach.Available && (GET_FLOAT_STAT(currAttach.Stat) >= currAttach.Prog || currAttach.Stat == -1))
                                 break;
 
                             currAttachmt++;
+                            if (currAttachmt >= numOfAttachmts)
+                            {
+                                currAttachmt = 0;
+                                canBuy = false;
+                                break;
+                            }
                         }
+                        if (!canBuy)
+                            return;
+
+                        attachmentMenu = !attachmentMenu;
                         bInspectMsg = false;
 
                         if (System.IO.File.Exists(string.Format("{0}\\IVSDKDotNet\\scripts\\WeapFuncs\\Attachments.ini", IVGame.GameStartupPath)))
                             LoadAttachmentData(weapID, currAttachmt);
-
                     }
                 }
 
@@ -1242,7 +1253,8 @@ namespace ImprovedGunStores
                             if (currAttachmt >= numOfAttachmts)
                                 currAttachmt = 0;
 
-                            if (wAttachments[weapID][currAttachmt].Available)
+                            WeaponHelper.Attachment currAttach = wAttachments[weapID][currAttachmt];
+                            if (currAttach.Available && (GET_FLOAT_STAT(currAttach.Stat) >= currAttach.Prog || currAttach.Stat == -1))
                                 break;
                         }
                     }
@@ -1268,8 +1280,9 @@ namespace ImprovedGunStores
                             currAttachmt--;
                             if (currAttachmt < 0)
                                 currAttachmt = numOfAttachmts - 1;
-
-                            if (wAttachments[weapID][currAttachmt].Available)
+                            
+                            WeaponHelper.Attachment currAttach = wAttachments[weapID][currAttachmt];
+                            if (currAttach.Available && (GET_FLOAT_STAT(currAttach.Stat) >= currAttach.Prog || currAttach.Stat == -1))
                                 break;
                         }
                     }
@@ -1587,6 +1600,45 @@ namespace ImprovedGunStores
                 bFailMsg = true;
             }
         }
+        private void LoadAttachmentData(int i)
+        {
+            wAttachments[i] = new WeaponHelper.Attachment[numOfAttachmts];
+            for (int w = 0; w < numOfAttachmts; w++)
+            {
+                wAttachments[i][w] = new WeaponHelper.Attachment();
+                wAttachments[i][w].Available = attachmentsConfig.GetBoolean(i.ToString(), "CanBuy" + GetAttachmentName(w) + "Upgrade", false);
+
+                if (wAttachments[i][w].Available)
+                {
+                    wAttachments[i][w].Price = attachmentsConfig.GetInteger(i.ToString(), GetAttachmentName(w) + "Price", 0);
+                    wAttachments[i][w].AmmoPrice = attachmentsConfig.GetInteger(i.ToString(), GetAttachmentName(w) + "AmmoPrice", 0);
+                    wAttachments[i][w].MaxAmmo = attachmentsConfig.GetInteger(i.ToString(), "Max" + GetAttachmentName(w) + "Ammo", 0);
+
+                    if (currEp == 2)
+                    {
+                        wAttachments[i][w].Stat = attachmentsConfig.GetInteger(i.ToString(), GetAttachmentName(w) + "UnlockStatTBOGT", -1);
+                        wAttachments[i][w].Prog = attachmentsConfig.GetFloat(i.ToString(), GetAttachmentName(w) + "UnlockProgTBOGT", 0);
+                    }
+                    else if (currEp == 1)
+                    {
+                        wAttachments[i][w].Stat = attachmentsConfig.GetInteger(i.ToString(), GetAttachmentName(w) + "UnlockStatTLAD", -1);
+                        wAttachments[i][w].Prog = attachmentsConfig.GetFloat(i.ToString(), GetAttachmentName(w) + "UnlockProgTLAD", 0);
+                    }
+                    else
+                    {
+                        wAttachments[i][w].Stat = attachmentsConfig.GetInteger(i.ToString(), GetAttachmentName(w) + "UnlockStatIV", -1);
+                        wAttachments[i][w].Prog = attachmentsConfig.GetFloat(i.ToString(), GetAttachmentName(w) + "UnlockProgIV", 0);
+                    }
+                    wAttachments[i][w].Owned = attachmentsConfig.GetBoolean(IVGenericGameStorage.ValidSaveName, (i.ToString() + "Has" + GetAttachmentName(w) + "Upgrade"), false);
+                    wAttachments[i][w].Ammo = attachmentsConfig.GetInteger(IVGenericGameStorage.ValidSaveName, i.ToString() + GetAttachmentName(w) + "Ammo", 0);
+
+                    WriteBooleanToINI(wfSaveDataConfig, (i.ToString() + "Has" + GetAttachmentName(w) + "Upgrade"), wAttachments[i][w].Owned);
+                    if (w == 0)
+                        WriteIntToINI(wfSaveDataConfig, i.ToString() + GetAttachmentName(w) + "Ammo", wAttachments[i][w].Ammo);
+                    wfSaveDataConfig.Save();
+                }
+            }
+        }
 
         // LoadWeaponData
         private void LoadGeneralWeaponData(SettingsFile settings, int weapon)
@@ -1746,7 +1798,8 @@ namespace ImprovedGunStores
                             wAttachments[i][w].Ammo = attachmentsConfig.GetInteger(IVGenericGameStorage.ValidSaveName, i.ToString() + GetAttachmentName(w) + "Ammo", 0);
 
                             WriteBooleanToINI(wfSaveDataConfig, (i.ToString() + "Has" + GetAttachmentName(w) + "Upgrade"), wAttachments[i][w].Owned);
-                            WriteIntToINI(wfSaveDataConfig, i.ToString() + GetAttachmentName(w) + "Ammo", wAttachments[i][w].Ammo);
+                            if (w == 0)
+                                WriteIntToINI(wfSaveDataConfig, i.ToString() + GetAttachmentName(w) + "Ammo", wAttachments[i][w].Ammo);
                             wfSaveDataConfig.Save();
                         }
                     }
@@ -1849,26 +1902,7 @@ namespace ImprovedGunStores
                 {
                     weaponData[i] = new WeaponHelper.Weapon();
                     weaponStat[i] = new WeaponHelper.WeaponStat();
-                    wAttachments[i] = new WeaponHelper.Attachment[numOfAttachmts];
-                    for (int w = 0; w < numOfAttachmts; w++)
-                    {
-                        wAttachments[i][w] = new WeaponHelper.Attachment();
-                        wAttachments[i][w].Available = attachmentsConfig.GetBoolean(i.ToString(), "CanBuy" + GetAttachmentName(w) + "Upgrade", false);
-
-                        if (wAttachments[i][w].Available)
-                        {
-                            wAttachments[i][w].Price = attachmentsConfig.GetInteger(i.ToString(), GetAttachmentName(w) + "Price", 0);
-                            wAttachments[i][w].AmmoPrice = attachmentsConfig.GetInteger(i.ToString(), GetAttachmentName(w) + "AmmoPrice", 0);
-                            wAttachments[i][w].MaxAmmo = attachmentsConfig.GetInteger(i.ToString(), "Max" + GetAttachmentName(w) + "Ammo", 0);
-
-                            wAttachments[i][w].Owned = attachmentsConfig.GetBoolean(IVGenericGameStorage.ValidSaveName, (i.ToString() + "Has" + GetAttachmentName(w) + "Upgrade"), false);
-                            wAttachments[i][w].Ammo = attachmentsConfig.GetInteger(IVGenericGameStorage.ValidSaveName, i.ToString() + GetAttachmentName(w) + "Ammo", 0);
-
-                            WriteBooleanToINI(wfSaveDataConfig, (i.ToString() + "Has" + GetAttachmentName(w) + "Upgrade"), wAttachments[i][w].Owned);
-                            WriteIntToINI(wfSaveDataConfig, i.ToString() + GetAttachmentName(w) + "Ammo", wAttachments[i][w].Ammo);
-                            wfSaveDataConfig.Save();
-                        }
-                    }
+                    LoadAttachmentData(i);
                     LoadGeneralWeaponData(Settings, i);
 
                     weaponStat[i].StatTextA = statConfFile.GetValue(i.ToString(), "StatTextA", "");
@@ -2000,7 +2034,8 @@ namespace ImprovedGunStores
                                 if (wAttachments[i][w].Available)
                                 {
                                     WriteBooleanToINI(attachmentsConfig, (i.ToString() + "Has" + GetAttachmentName(w) + "Upgrade"), wAttachments[i][w].Owned);
-                                    WriteIntToINI(attachmentsConfig, (i.ToString() + GetAttachmentName(w) + "Ammo"), wAttachments[i][w].Ammo);
+                                    if (w == 0)
+                                        WriteIntToINI(attachmentsConfig, (i.ToString() + GetAttachmentName(w) + "Ammo"), wAttachments[i][w].Ammo);
                                 }
                             }
                         }

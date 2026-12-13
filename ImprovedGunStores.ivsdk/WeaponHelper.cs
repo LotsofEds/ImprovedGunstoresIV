@@ -29,10 +29,6 @@ namespace ImprovedGunStores.ivsdk
             public string BuySound;
             public bool BackroomStock;
             public Vector3 BackroomOffset;
-
-            public Weapon()
-            {
-            }
         }
         public class WeaponStat
         {
@@ -65,10 +61,6 @@ namespace ImprovedGunStores.ivsdk
             public int BarF;
             public int BarG;
             public int BarH;
-
-            public WeaponStat()
-            {
-            }
         }
         public class Attachment
         {
@@ -77,11 +69,10 @@ namespace ImprovedGunStores.ivsdk
             public int AmmoPrice;
             public int Ammo;
             public int MaxAmmo;
+            public int Stat;
+            public float Prog;
             public bool Available;
             public bool Owned;
-            public Attachment()
-            {
-            }
         }
     }
 }
