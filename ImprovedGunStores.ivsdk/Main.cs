@@ -59,10 +59,12 @@ namespace ImprovedGunStores
         // GameStuff
         private static uint gTimer;
         private static uint fTimer;
+        private static uint sTimer;
         private static uint currEp;
         private static Vector3 location;
         private static int weapID = 0;
         private static Vector3 wCoords;
+        private static float wHdng;
         private static float wRad = 0;
         private static int backroomSelectedWeap = 0;
         private static float animTime;
@@ -148,9 +150,8 @@ namespace ImprovedGunStores
         private void MissionTracker(int i)
         {
             float floatProg = GET_FLOAT_STAT(weaponData[i].UnlockStat);
-            int intProg = GET_INT_STAT(weaponData[i].UnlockStat);
 
-            if (intProg >= weaponData[i].UnlockProg || floatProg >= weaponData[i].UnlockProg)
+            if (floatProg >= weaponData[i].UnlockProg)
                 isWeapUnlocked = true;
             else
                 isWeapUnlocked = false;
@@ -352,13 +353,14 @@ namespace ImprovedGunStores
                     if (!DOES_OBJECT_EXIST(weaponProps[i]))
                         continue;
 
-                    if (LOCATE_CHAR_ON_FOOT_3D(Main.PlayerHandle, weaponData[i].BuyPos.X, weaponData[i].BuyPos.Y, weaponData[i].BuyPos.Z, weaponData[i].BuyRad, weaponData[i].BuyRad, weaponData[i].BuyRad, showBuyMarkers ? true : false))
+                    if (!goInspect && LOCATE_CHAR_ON_FOOT_3D(Main.PlayerHandle, weaponData[i].BuyPos.X, weaponData[i].BuyPos.Y, weaponData[i].BuyPos.Z, weaponData[i].BuyRad, weaponData[i].BuyRad, weaponData[i].BuyRad, showBuyMarkers ? true : false))
                     {
                         weapID = i;
                         CheckIfChanged();
                         MissionTracker(i);
                         weaponStat[i].Pellets = (int)IVWeaponInfo.GetWeaponInfo((uint)i).AimingPellets;
                         wCoords = weaponData[i].BuyPos;
+                        wHdng = weaponData[i].BuyHdng;
                         wRad = weaponData[i].BuyRad;
                         if (isWeapUnlocked || (buyAmmoEarly && HAS_CHAR_GOT_WEAPON(Main.PlayerHandle, i)))
                         {
@@ -378,12 +380,16 @@ namespace ImprovedGunStores
                                         IVText.TheIVText.ReplaceTextOfTextLabel("GS1_GREET1_04", "~s~Press ~INPUT_FRONTEND_ACCEPT~ to buy. ~n~~s~Press ~INPUT_PICKUP~ to examine. ~n~~g~" + weaponData[i].ClipAmmo.ToString() + "x " + weaponData[i].Name + " Ammo $" + weaponData[i].AmmoPrice.ToString());
                                 }
 
-                                PRINT_HELP_FOREVER("GS1_GREET1_04");
+                                if (IS_PLAYER_CONTROL_ON(Main.PlayerIndex))
+                                    PRINT_HELP_FOREVER("GS1_GREET1_04");
                             }
                             canInspect = true;
                         }
                         else if (!IS_THIS_HELP_MESSAGE_BEING_DISPLAYED("GL_SOON"))
+                        {
                             PRINT_HELP_FOREVER("GL_SOON");
+                            canInspect = false;
+                        }
                         break;
                     }
                 }
@@ -392,6 +398,7 @@ namespace ImprovedGunStores
                     if (backroomWeaps.Count > 0)
                     {
                         weapID = backroomWeaps[backroomSelectedWeap];
+                        wHdng = currGunStore.BackroomHdng;
                         CheckIfChanged();
                         if (!menuActive)
                             isWeapUnlocked = true;
@@ -507,7 +514,12 @@ namespace ImprovedGunStores
 
             if (!isInspecting)
             {
-                if (LOCATE_CHAR_ON_FOOT_3D(Main.PlayerHandle, wCoords.X, wCoords.Y, wCoords.Z, 1.5f, 1.5f, 1.5f, false))
+                GET_CHAR_HEADING(Main.PlayerHandle, out float pHdng);
+                float diff = (wHdng - pHdng + 540.0f) % 360.0f - 180.0f;
+
+                //IVGame.ShowSubtitleMessage(pHdng.ToString() + "  " + Math.Abs(diff).ToString() + "  " + LOCATE_CHAR_ON_FOOT_3D(Main.PlayerHandle, wCoords.X, wCoords.Y, wCoords.Z, 0.02f, 0.02f, 2.5f, false).ToString());
+
+                if ((LOCATE_CHAR_ON_FOOT_3D(Main.PlayerHandle, wCoords.X, wCoords.Y, wCoords.Z, 0.02f, 0.02f, 2.5f, false) && Math.Abs(diff) <= 7.5) || gTimer >= sTimer + 4000)
                 {
                     CLEAR_CHAR_TASKS_IMMEDIATELY(Main.PlayerHandle);
                     SET_CHAR_COORDINATES(Main.PlayerHandle, wCoords.X, wCoords.Y, wCoords.Z - 1.0f);
@@ -1024,15 +1036,18 @@ namespace ImprovedGunStores
         {
             if (!canInspect)
                 return;
+            if (!goInspect)
+                GET_GAME_TIMER(out sTimer);
 
             if (!isInspecting && !camActivate)
             {
                 SET_PLAYER_CONTROL(Main.PlayerIndex, false);
                 CLEAR_CHAR_TASKS(Main.PlayerHandle);
-
+                
+                _TASK_FOLLOW_NAV_MESH_AND_SLIDE_TO_COORD(Main.PlayerHandle, wCoords.X, wCoords.Y, wCoords.Z, 2, -2, 0.5f, wHdng);
                 //_TASK_CHAR_SLIDE_TO_COORD(Main.PlayerHandle, wCoords.X, wCoords.Y, wCoords.Z, plyrHeading, 1.0f);
                 //WAIT(1000);
-                _TASK_GO_STRAIGHT_TO_COORD(Main.PlayerHandle, wCoords.X, wCoords.Y, wCoords.Z, 1, 45000);
+                //_TASK_GO_STRAIGHT_TO_COORD(Main.PlayerHandle, wCoords.X, wCoords.Y, wCoords.Z, 1, 45000);
                 goInspect = true;
             }
             else if (!camActivate)
@@ -1145,6 +1160,9 @@ namespace ImprovedGunStores
             if (!canInspect)
                 return;
 
+            if (goInspect)
+                return;
+
             STORE_SCORE(Main.PlayerIndex, out pMoney);
             GET_AMMO_IN_CHAR_WEAPON(Main.PlayerHandle, weapID, out pAmmo);
             GET_MAX_AMMO(Main.PlayerHandle, weapID, out maxAmmo);
@@ -1155,7 +1173,7 @@ namespace ImprovedGunStores
 
             if (!bFailMsg && IVPhoneInfo.ThePhoneInfo.State <= 1000)
             {
-                if ((IS_CONTROL_JUST_PRESSED(0, (int)GameKey.Action) || IS_CONTROL_JUST_PRESSED(2, (int)GameKey.Action)) && !IS_CONTROL_JUST_PRESSED(0, (int)GameKey.NavEnter) && !IS_CONTROL_JUST_PRESSED(2, (int)GameKey.NavEnter))
+                if (IS_CONTROL_JUST_PRESSED(0, (int)GameKey.Action) || IS_CONTROL_JUST_PRESSED(2, (int)GameKey.Action))
                 {
                     if (confirmation)
                         confirmation = false;
@@ -1174,30 +1192,23 @@ namespace ImprovedGunStores
                         ProcessInspection();
                     }
                 }
-
-                else if ((IS_CONTROL_JUST_PRESSED(0, (int)GameKey.NavEnter) || IS_CONTROL_JUST_PRESSED(2, (int)GameKey.NavEnter)) && !IS_CONTROL_JUST_PRESSED(0, (int)GameKey.Action) && !IS_CONTROL_JUST_PRESSED(2, (int)GameKey.Action))
+                else if (IS_CONTROL_JUST_PRESSED(0, (int)GameKey.NavEnter))
                 {
-                    if (!extraWeap)
-                    {
-                        if (!isInspecting && !menuActive && !attachmentMenu)
-                            BuyTheWeapon();
-
-                        else if (attachmentMenu)
-                            BuyAttachment();
-
-                        else if (weapInSlot > 0 && weapInSlot != weapID)
-                            bComparing = !bComparing;
-                    }
-                    else
-                    {
-                        if (attachmentMenu)
-                            BuyAttachment();
-                        else if (extraWeap && isInspecting && canBuyStock)
-                            BuyTheWeapon();
-                    }
+                    if (!extraWeap && !isInspecting && !menuActive && !attachmentMenu)
+                        BuyTheWeapon();
                 }
 
-                else if ((IS_CONTROL_JUST_PRESSED(0, (int)GameKey.Jump) || IS_CONTROL_JUST_PRESSED(2, (int)GameKey.Jump)) && !IS_CONTROL_JUST_PRESSED(0, (int)GameKey.NavEnter) && !IS_CONTROL_JUST_PRESSED(2, (int)GameKey.NavEnter))
+                else if (IS_CONTROL_JUST_PRESSED(2, (int)GameKey.NavEnter))
+                {
+                    if (attachmentMenu)
+                        BuyAttachment();
+                    else if (extraWeap && isInspecting && canBuyStock)
+                        BuyTheWeapon();
+                    else if (weapInSlot > 0 && weapInSlot != weapID)
+                        bComparing = !bComparing;
+                }
+
+                else if (IS_CONTROL_JUST_PRESSED(2, (int)GameKey.Jump))
                 {
                     if (extraWeap && isInspecting && weapInSlot > 0 && weapInSlot != weapID)
                         bComparing = !bComparing;
@@ -1230,7 +1241,7 @@ namespace ImprovedGunStores
                     }
                 }
 
-                else if ((IS_CONTROL_JUST_PRESSED(0, (int)GameKey.NavUp) || IS_CONTROL_JUST_PRESSED(2, (int)GameKey.NavUp)) && !IS_CONTROL_JUST_PRESSED(0, (int)GameKey.NavEnter) && !IS_CONTROL_JUST_PRESSED(2, (int)GameKey.NavEnter))
+                else if (IS_CONTROL_JUST_PRESSED(2, (int)GameKey.NavUp))
                 {
                     if (extraWeap && isInspecting && weapInSlot == weapID)
                     {
@@ -1243,7 +1254,7 @@ namespace ImprovedGunStores
                     }
                 }
 
-                else if ((IS_CONTROL_JUST_PRESSED(0, (int)GameKey.NavRight) || IS_CONTROL_JUST_PRESSED(2, (int)GameKey.NavRight)) && !IS_CONTROL_JUST_PRESSED(0, (int)GameKey.NavEnter) && !IS_CONTROL_JUST_PRESSED(2, (int)GameKey.NavEnter))
+                else if (IS_CONTROL_JUST_PRESSED(2, (int)GameKey.NavRight))
                 {
                     if (attachmentMenu)
                     {
@@ -1271,16 +1282,16 @@ namespace ImprovedGunStores
                     }
                 }
 
-                else if ((IS_CONTROL_JUST_PRESSED(0, (int)GameKey.NavLeft) || IS_CONTROL_JUST_PRESSED(2, (int)GameKey.NavLeft)) && !IS_CONTROL_JUST_PRESSED(0, (int)GameKey.NavEnter) && !IS_CONTROL_JUST_PRESSED(2, (int)GameKey.NavEnter))
+                else if (IS_CONTROL_JUST_PRESSED(2, (int)GameKey.NavLeft))
                 {
                     if (attachmentMenu)
                     {
-                        for (int i = currAttachmt; numOfAttachmts > i; i--)
+                        for (int i = 0; numOfAttachmts > i; i++)
                         {
                             currAttachmt--;
                             if (currAttachmt < 0)
                                 currAttachmt = numOfAttachmts - 1;
-                            
+
                             WeaponHelper.Attachment currAttach = wAttachments[weapID][currAttachmt];
                             if (currAttach.Available && (GET_FLOAT_STAT(currAttach.Stat) >= currAttach.Prog || currAttach.Stat == -1))
                                 break;
@@ -1779,6 +1790,8 @@ namespace ImprovedGunStores
         }
         private void Main_IngameStartup(object sender, EventArgs e)
         {
+            fTimer = 0;
+            sTimer = 0;
             hasGameLoaded = false;
         }
         private void OnSaveLoad()
@@ -1874,11 +1887,23 @@ namespace ImprovedGunStores
             showBuyMarkers = settings.GetBoolean("MAIN", "ShowMarkers", false);
             unlockDYHP = settings.GetBoolean("MAIN", "UnlockAfterDYHP", false);
             buyAmmoEarly = settings.GetBoolean("MAIN", "BuyAmmoBeforeUnlock", false);
-            numOfWeaponIDs = settings.GetInteger("MAIN", "WeaponIDAmt", 60);
             extraStock = settings.GetBoolean("MAIN", "ExtraStock", false);
             keepAmmo = settings.GetBoolean("MAIN", "KeepAmmo", false);
             cooldown = settings.GetInteger("MAIN", "HostileCooldown", 0);
             gSpawnDelay = settings.GetInteger("MAIN", "GuardSpawnDelay", 0);
+
+            string[] weaponDatas = settings.GetSectionNames();
+
+            for (int i = 0; i < weaponDatas.Count(); i++)
+            {
+                int weapID = 0;
+                bool isInt = Int32.TryParse(weaponDatas[i].Trim(), out weapID);
+                if (isInt)
+                {
+                    if (weapID >= numOfWeaponIDs)
+                        numOfWeaponIDs = weapID + 1;
+                }
+            }
 
             weaponData = new WeaponHelper.Weapon[numOfWeaponIDs];
             weaponStat = new WeaponHelper.WeaponStat[numOfWeaponIDs];
